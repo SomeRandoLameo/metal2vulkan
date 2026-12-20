@@ -1442,7 +1442,6 @@ impl ClassPages {
                 // Made only where such a block holds every image a texture over a plain block's
                 // buffer that keeps its padding takes in place (`texture/fd_blocks_cover.rs`),
                 // noted in the memory log.
-                #[cfg(unix)]
                 if let Err(why) = device.fd_blocks_cover() {
                     let line = format!("the runtime's own buffers lie in plain blocks: {why}");
                     lock(&device.shared().memory).note(line);
@@ -1527,7 +1526,6 @@ fn imports_pointers(device: &Device) -> bool {
 /// pointer, which its keep-alive unmaps ([`Anonymous`]). Why not, where the device makes none,
 /// or does not import the pointer (dma-bufs, or a copied host buffer, `copied.rs`), the buffer
 /// unmade where the device imports no pointer at all (it would be a copy of the pages, announced).
-#[cfg(unix)]
 fn pointer_pages(device: &Device, length: u64) -> Result<ClassPages, Unmade> {
     if !imports_pointers(device) {
         let why = "the device imports no host pointer (VK_EXT_external_memory_host)";
@@ -1556,7 +1554,6 @@ fn pointer_pages(device: &Device, length: u64) -> Result<ClassPages, Unmade> {
 /// keep-alive, not a deallocator, so the buffer's release runs at Metal's moment and waits for no
 /// batch submitted before it (`HostPages`'s release), and `pages` goes once the import is freed
 /// (`KeepAlive`). Why not, where the device refuses the buffer, `pages` dropped with the refusal.
-#[cfg(unix)]
 fn no_copy_kept(
     device: &Device,
     memory: HostMemory,
@@ -1575,17 +1572,14 @@ fn no_copy_kept(
 }
 
 /// Anonymous pages [`map_anonymous`] mapped, unmapped as this goes: a check buffer's keep-alive.
-#[cfg(unix)]
 struct Anonymous {
     start: NonNull<u8>,
     length: u64,
 }
 
 // SAFETY: the mapping is this value's alone to unmap, from any thread, once nothing uses it.
-#[cfg(unix)]
 unsafe impl Send for Anonymous {}
 
-#[cfg(unix)]
 impl Drop for Anonymous {
     fn drop(&mut self) {
         unmap(self.start, self.length);
@@ -1593,50 +1587,19 @@ impl Drop for Anonymous {
 }
 
 /// Anonymous private pages of `length` bytes, readable and writable, read as zero.
-#[cfg(unix)]
 fn map_anonymous(length: u64) -> Option<NonNull<u8>> {
-    // SAFETY: a new private anonymous mapping, at an address the kernel chooses.
-    let mapped = unsafe {
-        libc::mmap(
-            std::ptr::null_mut(),
-            usize::try_from(length).ok()?,
-            libc::PROT_READ | libc::PROT_WRITE,
-            libc::MAP_PRIVATE | libc::MAP_ANON,
-            -1,
-            0,
-        )
-    };
-    if mapped == libc::MAP_FAILED {
-        return None;
-    }
-    NonNull::new(mapped.cast())
+    crate::sys::map_anonymous(length)
 }
 
 /// Unmap the `length` bytes `map_anonymous` mapped at `pointer`.
-#[cfg(unix)]
 fn unmap(pointer: NonNull<u8>, length: u64) {
     // SAFETY: the mapping `map_anonymous` made, which nothing uses any more.
-    unsafe { libc::munmap(pointer.as_ptr().cast(), length as usize) };
-}
-
-/// No anonymous pages are mapped on this system: the class is unchecked.
-#[cfg(not(unix))]
-fn pointer_pages(_device: &Device, _length: u64) -> Result<ClassPages, Unmade> {
-    Err(Unmade::lasting(
-        "the system maps no anonymous pages for the check",
-    ))
-}
-
-/// No dma-bufs on this system: the class is unchecked.
-#[cfg(not(unix))]
-fn dma_buf_pages(_device: &Device, _length: u64) -> Result<ClassPages, Unmade> {
-    Err(Unmade::lasting("the system has no dma-bufs"))
+    unsafe { crate::sys::unmap(pointer, length) };
 }
 
 /// A no-copy buffer of `length` bytes over pages the device refuses by their pointer, imported
 /// as dma-bufs: an allocation of the device's own, host-visible and exported as a dma-buf, mapped
 /// (the module docs).
-#[cfg(unix)]
 fn dma_buf_pages(device: &Device, length: u64) -> Result<ClassPages, Unmade> {
     let exported = crate::dma_buf::ExportedPages::make(device, length)?;
     let start = exported.start();
@@ -2180,15 +2143,7 @@ impl Bytes {
 
 /// The host's page size.
 fn host_page() -> u64 {
-    #[cfg(unix)]
-    {
-        // SAFETY: a query of the page size, with no argument.
-        let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
-        if let Ok(page) = u64::try_from(page) {
-            if page.is_power_of_two() {
-                return page;
-            }
-        }
-    }
-    4096
+    crate::sys::host_page()
+        .filter(|page| page.is_power_of_two())
+        .unwrap_or(4096)
 }

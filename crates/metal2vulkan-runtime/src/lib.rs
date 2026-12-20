@@ -83,7 +83,6 @@ mod derived;
 mod descriptor_arena;
 mod detach;
 mod device;
-#[cfg(unix)]
 mod dirty_pages;
 mod dispatch_execute;
 mod dma_buf;
@@ -113,9 +112,7 @@ pub use exit_guard::{process_exiting, program_instance_made};
 #[doc(hidden)]
 pub use exit_guard::{registrations as exit_registrations, Registrations as ExitRegistrations};
 mod executed_commands;
-#[cfg(unix)]
 mod exported_memory;
-#[cfg(unix)]
 mod exported_semaphore;
 mod fence;
 mod fetch_reach;
@@ -133,7 +130,6 @@ mod generated_execute;
 mod gpu_execute;
 mod gpu_pools;
 mod gpu_time;
-#[cfg(unix)]
 mod handed_descriptor;
 mod heap;
 mod heap_sets;
@@ -142,9 +138,7 @@ mod host_backing;
 mod host_bytes;
 mod host_memory;
 mod host_ram;
-#[cfg(unix)]
 mod host_residency;
-#[cfg(unix)]
 mod host_shared_pointers;
 mod idle_sweep;
 mod image_barrier;
@@ -253,6 +247,7 @@ mod tessellation;
 mod texture;
 mod texture_descriptor;
 mod texture_placement;
+mod sys;
 mod this_thread;
 mod tile_pass;
 mod tracker;
@@ -305,7 +300,6 @@ pub use device::{
     QueueLimits, RawDevice, ReservedQueue,
 };
 pub use dirty_pages::{DirtyPages, DirtyStamp};
-#[cfg(unix)]
 pub use dma_buf::{DmaBufChunk, DmaBufRequest, DmaBufRunsSource, DmaBufSource};
 pub use dynamic_library::DynamicLibrary;
 pub use error::DynamicLibraryError;
@@ -330,7 +324,6 @@ pub use exactness::Exactness;
 pub use executed_commands::{
     ExecutedCommand, ExecutedCommands, ExecutedCommandsHandler, RecordsRead,
 };
-#[cfg(unix)]
 pub use exported_memory::ExportedMemory;
 pub use families::{
     FamilyRow, FeatureRow, FormatCapabilities, FormatCapability, FormatRow, Framework, GpuFamily,

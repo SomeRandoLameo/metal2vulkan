@@ -118,31 +118,9 @@ unsafe impl Sync for OwnPages {}
 impl OwnPages {
     /// `length` bytes of new anonymous private pages, read-write, at a host page; `None` where
     /// the system maps none.
-    #[cfg(unix)]
     pub(super) fn map(length: u64) -> Option<OwnPages> {
-        let bytes = usize::try_from(length).ok()?;
-        // SAFETY: a new private anonymous mapping, at an address the kernel picks.
-        let pointer = unsafe {
-            libc::mmap(
-                std::ptr::null_mut(),
-                bytes,
-                libc::PROT_READ | libc::PROT_WRITE,
-                libc::MAP_ANON | libc::MAP_PRIVATE,
-                -1,
-                0,
-            )
-        };
-        if pointer == libc::MAP_FAILED {
-            return None;
-        }
-        let pointer = NonNull::new(pointer.cast::<u8>())?;
+        let pointer = crate::sys::map_anonymous(length)?;
         Some(OwnPages { pointer, length })
-    }
-
-    /// No pages are mapped on this system.
-    #[cfg(not(unix))]
-    pub(super) fn map(_length: u64) -> Option<OwnPages> {
-        None
     }
 
     /// Where the pages start.
@@ -158,11 +136,10 @@ impl OwnPages {
 
 impl Drop for OwnPages {
     fn drop(&mut self) {
-        #[cfg(unix)]
         // SAFETY: the mapping is this value's, and nothing reads it any more: the memory
         // imported from it was freed first (`memory.rs`'s `Block`).
         unsafe {
-            libc::munmap(self.pointer.as_ptr().cast(), self.length as usize);
+            crate::sys::unmap(self.pointer, self.length);
         }
     }
 }

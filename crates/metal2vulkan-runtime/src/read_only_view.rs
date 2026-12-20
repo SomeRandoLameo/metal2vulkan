@@ -196,11 +196,10 @@ impl ReadOnlyView {
 
 impl Drop for ReadOnlyView {
     fn drop(&mut self) {
-        #[cfg(unix)]
         // SAFETY: the mapping is this value's, and nothing reads it any more: the memory
         // imported from it was freed first (`memory.rs`'s `Block`).
         unsafe {
-            libc::munmap(self.pointer.as_ptr().cast(), self.length as usize);
+            crate::sys::unmap(self.pointer, self.length);
         }
     }
 }

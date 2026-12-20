@@ -42,7 +42,7 @@ use super::event::EventRef;
 use super::exit_guard::{self, Call};
 use super::{release, Device, SharedEvent};
 use ash::vk;
-use std::os::fd::{FromRawFd, OwnedFd};
+use crate::sys::fd::{FromRawFd, OwnedFd};
 use std::sync::Mutex;
 
 /// The handle type the events export their semaphore as.

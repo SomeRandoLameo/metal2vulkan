@@ -1494,34 +1494,13 @@ struct Pages {
 
 impl Pages {
     /// `length` bytes of new pages; `None` where the system maps none.
-    #[cfg(unix)]
     fn map(length: u64) -> Option<Pages> {
-        let bytes = usize::try_from(length).ok()?;
-        // SAFETY: a new private anonymous mapping, at an address the kernel picks.
-        let pointer = unsafe {
-            libc::mmap(
-                std::ptr::null_mut(),
-                bytes,
-                libc::PROT_READ | libc::PROT_WRITE,
-                libc::MAP_ANON | libc::MAP_PRIVATE,
-                -1,
-                0,
-            )
-        };
-        if pointer == libc::MAP_FAILED {
-            return None;
-        }
+        let pointer = crate::sys::map_anonymous(length)?;
         Some(Pages {
-            start: NonNull::new(pointer.cast())?,
+            start: pointer,
             length,
             imports: Cell::new(0),
         })
-    }
-
-    /// None off Unix.
-    #[cfg(not(unix))]
-    fn map(_length: u64) -> Option<Pages> {
-        None
     }
 
     /// Write `byte` into every byte.
@@ -1536,10 +1515,9 @@ impl Drop for Pages {
         if self.imports.get() != 0 {
             return;
         }
-        #[cfg(unix)]
         // SAFETY: the mapping is the check's, and no import of it is live.
         unsafe {
-            libc::munmap(self.start.as_ptr().cast(), self.length as usize);
+            crate::sys::unmap(self.start, self.length);
         }
     }
 }

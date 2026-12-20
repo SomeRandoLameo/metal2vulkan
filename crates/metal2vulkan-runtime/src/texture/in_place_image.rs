@@ -116,7 +116,6 @@ enum Unplaced {
     /// Over pages imported as dma-bufs: the image over them, checked against their pages, before
     /// the caller's source is asked; with the pages, their imports and memory type, and the host
     /// address of the texels' first byte.
-    #[cfg(unix)]
     DmaBuf {
         unbound: crate::dma_buf::Unbound,
         pages: Arc<crate::buffer::HostPages>,
@@ -778,7 +777,6 @@ impl Device {
     }
 
     /// [`unplaced`](Self::unplaced) over pages imported as dma-bufs.
-    #[cfg(unix)]
     fn dma_buf_unplaced(
         &self,
         plan: &ImagePlan,
@@ -819,20 +817,6 @@ impl Device {
             })),
             Err((kind, why)) => Ok(Err((dma_buf_refusal(kind), why))),
         }
-    }
-
-    /// No pages are imported as dma-bufs on this system.
-    #[cfg(not(unix))]
-    fn dma_buf_unplaced(
-        &self,
-        _plan: &ImagePlan,
-        _texels: &Texels,
-        _facts: &ImageFacts<'_>,
-    ) -> Result<Result<Unplaced, (Refusal, String)>, Error> {
-        Ok(Err((
-            Refusal::Image,
-            "the system imports no dma-bufs".to_owned(),
-        )))
     }
 
     /// `unplaced`, an image in place of `plan` over `texels`, bound: over pages imported by their
@@ -883,7 +867,6 @@ impl Device {
                 *lock(&image.first_move) = Some(first);
                 Ok(Ok((image.shared(), pitched)))
             }
-            #[cfg(unix)]
             Unplaced::DmaBuf {
                 unbound,
                 pages,
@@ -929,7 +912,6 @@ impl Device {
                 // SAFETY: the image is live and unbound, and no command uses it.
                 unsafe { release::object(self.shared().vk(), made.raw) };
             }
-            #[cfg(unix)]
             Unplaced::DmaBuf { unbound, .. } => unbound.release(self),
         }
     }
@@ -1163,7 +1145,6 @@ impl Device {
     /// (`Device::modifier_image_checks`), refuses the layout or lays it out otherwise, or asks a
     /// dedicated allocation of it: the runtime asks the driver and takes its answer, never a rule
     /// of its own.
-    #[cfg(unix)]
     pub(super) fn pitched_image(
         &self,
         plan: &ImagePlan,
@@ -1257,7 +1238,6 @@ impl Device {
     /// enables `VK_EXT_image_drm_format_modifier`, its format and limit queries for such an image
     /// (`Device::modifier_image_checks`: the formats it lists for its views), and a driver that
     /// renders an explicit plane's rows past its height (`Device::explicit_plane_rows`); why not.
-    #[cfg(unix)]
     fn pitched_unmade(
         &self,
         plan: &ImagePlan,
@@ -1280,37 +1260,6 @@ impl Device {
             return Ok(Err((Refusal::Pitch, why)));
         }
         Ok(Ok(view_formats))
-    }
-
-    /// No image is laid out by DRM format modifier on this system.
-    #[cfg(not(unix))]
-    fn pitched_unmade(
-        &self,
-        _plan: &ImagePlan,
-        _facts: &ImageFacts<'_>,
-        _memory: ModifierMemory,
-    ) -> Result<Result<Vec<vk::Format>, (Refusal, String)>, Error> {
-        Ok(Err((
-            Refusal::Pitch,
-            "the system lays out no image by DRM format modifier".to_owned(),
-        )))
-    }
-
-    /// No image is laid out by DRM format modifier on this system.
-    #[cfg(not(unix))]
-    pub(super) fn pitched_image(
-        &self,
-        plan: &ImagePlan,
-        _layout: &BufferLayout,
-        facts: &ImageFacts<'_>,
-        memory: ModifierMemory,
-    ) -> Result<Result<LinearMade, (Refusal, String)>, Error> {
-        match self.pitched_unmade(plan, facts, memory)? {
-            Err(refused) => Ok(Err(refused)),
-            Ok(_) => Err(internal(
-                "a DRM format modifier's image on a system of none",
-            )),
-        }
     }
 
     /// The images in place over a no-copy buffer's (or a no-copy heap's) host pages that `watches`
@@ -1550,7 +1499,6 @@ impl Device {
     /// ([`Device::dma_buf_image`]). With no lock of the runtime's held, as the source is called
     /// once for each. Nothing for pages imported by their pointer. Refused
     /// (`NotImplemented(RebindTextures)`) where the device makes no such image of one.
-    #[cfg(unix)]
     pub(crate) fn dma_buf_in_place_again(
         &self,
         watches: &[InPlaceWatch],
@@ -1587,17 +1535,6 @@ impl Device {
         Ok(())
     }
 
-    /// No pages are imported as dma-bufs on this system: nothing is made.
-    #[cfg(not(unix))]
-    pub(crate) fn dma_buf_in_place_again(
-        &self,
-        _watches: &[InPlaceWatch],
-        _placement: &crate::memory::Placement,
-        _pointer: std::ptr::NonNull<u8>,
-        _remade: &mut Remade,
-    ) -> Result<(), Error> {
-        Ok(())
-    }
 }
 
 /// The image a watch notes, while it lives.

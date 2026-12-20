@@ -141,7 +141,7 @@ use ash::vk;
 use metal2vulkan::error::RuntimeDriverDefect;
 use metal2vulkan::vk::{Format, FormatFeatureFlags2, ImageCreateFlags, SampleCountFlags};
 use std::ops::Range;
-use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use crate::sys::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::ptr::NonNull;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Duration;
@@ -737,7 +737,7 @@ fn taken(chunks: Vec<DmaBufChunk>, request: &DmaBufRequest, page: u64) -> Option
 /// dma-buf file system).
 #[cfg(target_os = "linux")]
 fn dma_buf_length(fd: BorrowedFd<'_>) -> Option<u64> {
-    use std::os::fd::AsRawFd;
+    use crate::sys::fd::AsRawFd;
     /// `DMA_BUF_MAGIC` of Linux's `include/uapi/linux/magic.h`.
     const DMA_BUF_MAGIC: u64 = 0x444d_4142;
     let mut stat = std::mem::MaybeUninit::<libc::statfs>::uninit();
@@ -1580,7 +1580,6 @@ pub(super) struct ExportedTexels {
     /// The descriptor of the memory's payload, where a recovery carried the buffer into it
     /// imported again (`exported_memory.rs`'s `Buffer::carried_payload`): the dma-buf the image's
     /// import takes a clone of, as the memory exports none of its own.
-    #[cfg(unix)]
     pub(super) payload: Option<crate::memory::Payload>,
 }
 

@@ -258,7 +258,7 @@ impl Chunks {
             .collect::<Option<_>>()?;
         #[cfg(target_os = "linux")]
         for (file, _) in &files {
-            use std::os::fd::AsRawFd;
+            use crate::sys::fd::AsRawFd;
             // SAFETY: a file descriptor of an open file, the whole of it (a length of 0); the
             // advice changes no contents.
             unsafe { libc::posix_fadvise(file.as_raw_fd(), 0, 0, libc::POSIX_FADV_WILLNEED) };

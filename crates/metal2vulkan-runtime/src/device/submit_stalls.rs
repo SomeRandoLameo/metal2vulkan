@@ -260,24 +260,7 @@ impl Period {
 /// The calling thread's CPU time, in nanoseconds (`CLOCK_THREAD_CPUTIME_ID`); `None` where it
 /// cannot be read.
 fn thread_cpu() -> Option<u64> {
-    #[cfg(unix)]
-    {
-        let mut now = libc::timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        };
-        // SAFETY: `now` is a valid timespec for the call to fill.
-        if unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut now) } != 0 {
-            return None;
-        }
-        let seconds = u64::try_from(now.tv_sec).ok()?;
-        let nanos = u64::try_from(now.tv_nsec).ok()?;
-        Some(seconds * 1_000_000_000 + nanos)
-    }
-    #[cfg(not(unix))]
-    {
-        None
-    }
+    crate::sys::thread_cpu_nanos()
 }
 
 /// `count` timeline semaphores at 0 of `raw`'s, one for each queue's empty submissions; `None`

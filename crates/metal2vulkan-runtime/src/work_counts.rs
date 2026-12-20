@@ -4937,7 +4937,6 @@ impl Counters {
 
     /// The driver was asked a format's `DRM_FORMAT_MOD_LINEAR` tiling features (`dma_buf.rs`'s
     /// `modifier_features`).
-    #[cfg(unix)]
     pub(crate) fn modifier_features_asked(&self) {
         self.modifier_feature_queries
             .fetch_add(1, Ordering::Relaxed);

@@ -2091,7 +2091,6 @@ impl RamChunk {
     /// The import of the RAM's dma-buf of the span, with the RAM's source, where the chunk is
     /// one: what a texture over an object bound in it makes the image of its own pages from
     /// (`dma_buf.rs`).
-    #[cfg(unix)]
     pub(crate) fn dma_buf_pages(&self) -> Option<&Arc<crate::dma_buf::DmaBufPages>> {
         self.placement.dma_buf_pages()
     }
@@ -2117,7 +2116,6 @@ impl Drop for RamChunk {
         // (`freed_memory.rs`), and the RAM with it. An import of a dma-buf is freed as the
         // placement drops, after this: the RAM waits for that free.
         let after = lock(&shared.memory).release_then(shared.vk(), &self.placement, after);
-        #[cfg(unix)]
         let after = match (after, self.placement.dma_buf_pages()) {
             (Some(after), Some(imports)) => {
                 imports.after_free(after);

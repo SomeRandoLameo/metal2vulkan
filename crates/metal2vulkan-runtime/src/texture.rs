@@ -171,7 +171,6 @@ pub(crate) mod carry;
 pub(super) mod copy_images;
 pub(crate) mod decoded_twin;
 pub(crate) mod faces;
-#[cfg(unix)]
 mod fd_blocks_cover;
 pub(crate) mod first_move;
 #[cfg(all(test, any(m2v_gpu, m2v_cpu_icd)))]
@@ -188,7 +187,6 @@ mod lazy_shadow;
 pub(super) mod linear_alignment;
 mod red_held_alpha;
 pub(super) mod requirements;
-#[cfg(unix)]
 mod rotation;
 mod route;
 mod shared;
@@ -256,7 +254,6 @@ pub(super) struct TextureState {
     /// Each Vulkan format's `DRM_FORMAT_MOD_LINEAR` tiling features, asked of the driver at the
     /// first image of that tiling planned in it (`dma_buf.rs`'s `modifier_features`): one entry
     /// per format at most.
-    #[cfg(unix)]
     pub(super) modifier_features: Mutex<HashMap<Format, FormatFeatureFlags2>>,
     /// Every pixel format's `minimumLinearTextureAlignmentForPixelFormat:` answer, worked out at
     /// the first query of any and kept for the device's life (`texture/linear_alignment.rs`).
@@ -306,7 +303,6 @@ impl TextureState {
             usage_answers: Mutex::new(UsageAnswers::default()),
             sample_moves: Mutex::new(Vec::new()),
             format_answers: Mutex::new(HashMap::new()),
-            #[cfg(unix)]
             modifier_features: Mutex::new(HashMap::new()),
             linear_alignments: std::sync::OnceLock::new(),
             heap_types: std::sync::OnceLock::new(),
@@ -861,12 +857,9 @@ pub(super) enum RawHold {
 
 /// The dedicated import of the pages a texture's image over dma-buf pages is bound to
 /// (`dma_buf.rs`), freed after the image is destroyed.
-#[cfg(unix)]
 pub(super) type ImageImport = Arc<crate::dma_buf::DmaBufPages>;
 
 /// No image is made over dma-buf pages on this system.
-#[cfg(not(unix))]
-pub(super) type ImageImport = std::convert::Infallible;
 
 impl Raw {
     fn new(raw: vk::Image) -> Raw {
@@ -877,7 +870,6 @@ impl Raw {
     }
 
     /// `raw`, bound to `import`, its dedicated import.
-    #[cfg(unix)]
     fn imported(raw: vk::Image, import: ImageImport) -> Raw {
         Raw {
             image: AtomicU64::new(raw.as_raw()),
@@ -1061,12 +1053,9 @@ type Aliased = Result<(Arc<Image>, AliasCount), (String, Option<ShadowCause>)>;
 
 /// An image over the runtime's memory exported as a dma-buf, bound to a dedicated import of that
 /// memory's own dma-buf (`Device::exported_dma_buf_alias`).
-#[cfg(unix)]
 type ExportedImage = crate::dma_buf::DmaBufImage;
 
 /// No image is made over a dma-buf on this system.
-#[cfg(not(unix))]
-type ExportedImage = std::convert::Infallible;
 
 /// The last step before a texture's shadow over the runtime's memory exported as a dma-buf
 /// (`Device::exported_dma_buf_alias`): `None` where it does not apply, else its image (made and
@@ -1142,7 +1131,6 @@ impl ImageObjects {
 
     /// `raw`, a new image of `device`'s bound to `import`, its dedicated import of dma-buf pages
     /// (`dma_buf.rs`), with no views yet.
-    #[cfg(unix)]
     fn imported(device: &Device, raw: vk::Image, import: ImageImport) -> ImageObjects {
         ImageObjects {
             device: device.clone(),
@@ -3670,7 +3658,6 @@ impl Device {
     /// made and bound; else whether it would be, the image released unbound (the placement query).
     /// `None` where the memory is no such export or `cause` is the device's policy or check, not a
     /// refusal of the image: the shadow it names stands. Else why not, with the shadow's cause.
-    #[cfg(unix)]
     fn exported_dma_buf_alias(
         &self,
         plan: &ImagePlan,
@@ -3758,19 +3745,6 @@ impl Device {
             Ok(made) => Ok(Some(Ok(Some(made)))),
             Err(why) => refused(why),
         }
-    }
-
-    /// No image is made over a dma-buf on this system.
-    #[cfg(not(unix))]
-    fn exported_dma_buf_alias(
-        &self,
-        _plan: &ImagePlan,
-        _texels: &Texels,
-        _usage: TextureUsage,
-        _facts: &ImageFacts<'_>,
-        _: (&ShadowCause, bool),
-    ) -> Result<ExportedAlias, Error> {
-        Ok(None)
     }
 
     /// A `DRM_FORMAT_MOD_LINEAR` image of `plan` over `texels` in their buffer's pooled memory, its
@@ -4024,7 +3998,6 @@ impl Device {
     /// `VK_QUEUE_FAMILY_FOREIGN_EXT` into `GENERAL`, keeping the bytes, as an image over dma-buf
     /// pages does (`dma_buf.rs`, "Their layouts"); the buffer's own acquires
     /// (`Buffer::external_write_done`) order the other API's writes as for an image in the memory.
-    #[cfg(unix)]
     fn exported_dma_buf_texture_image(
         &self,
         made: ExportedImage,
@@ -4073,18 +4046,6 @@ impl Device {
             feedback: (image.plan().usage).contains(ImageUsageFlags::ATTACHMENT_FEEDBACK_LOOP_EXT),
         };
         (image.shared(), count)
-    }
-
-    /// No image is made over a dma-buf on this system.
-    #[cfg(not(unix))]
-    fn exported_dma_buf_texture_image(
-        &self,
-        made: ExportedImage,
-        _plan: ImagePlan,
-        _descriptor: &TextureDescriptor,
-        _texels: &Texels,
-    ) -> (Arc<Image>, AliasCount) {
-        match made {}
     }
 
     /// The image aliasing `texels` in their buffer's memory, the device's own, of a texture of
@@ -4154,7 +4115,6 @@ impl Device {
     /// linear image's (a write of its bytes is a write of its texels), its first move acquiring
     /// it from `VK_QUEUE_FAMILY_FOREIGN_EXT` into `GENERAL`, keeping the bytes, and holding
     /// `pages`, the host pages its bytes lie in.
-    #[cfg(unix)]
     fn dma_buf_texture_image(
         &self,
         made: crate::dma_buf::DmaBufImage,
@@ -4238,7 +4198,6 @@ impl Device {
     /// settles, with no lock of the runtime's held: the source is called once for each. Nothing
     /// for pages imported by their pointer. Refused (`NotImplemented(RebindTextures)`), what was
     /// made released, where the device makes no such image of one (`dma_buf_image`'s reasons).
-    #[cfg(unix)]
     pub(super) fn dma_buf_images_again(
         &self,
         heap: &Heap,
@@ -4253,17 +4212,6 @@ impl Device {
         let at = placement.dma_buf_address(pointer.as_ptr() as u64);
         self.dma_buf_heap_images_again(heap, imports, type_index, at, &mut remade)?;
         Ok(remade)
-    }
-
-    /// No pages are imported as dma-bufs on this system: nothing is made.
-    #[cfg(not(unix))]
-    pub(super) fn dma_buf_images_again(
-        &self,
-        _heap: &Heap,
-        _placement: &Placement,
-        _pointer: NonNull<u8>,
-    ) -> Result<Remade, Error> {
-        Ok(Remade::default())
     }
 
     /// The image of `plan` for a texture of `layout` made with `descriptor` (and its hazard

@@ -905,6 +905,9 @@ impl Calibration {
         let mut deviation = 0u64;
         #[cfg(unix)]
         let domain = domain_clock(self.domain)?;
+        // No host clock is read off Unix, so no calibration is made there (`host_domain`).
+        #[cfg(not(unix))]
+        let _domain = ();
         // SAFETY: the device is live (the caller holds it) and enabled the extension the entry
         // point belongs to; the arrays hold one value per info.
         let result = unsafe {

@@ -170,13 +170,11 @@
 
 use super::buffer::usage;
 use super::device::lock;
-#[cfg(unix)]
 use super::dma_buf::DmaBufPages;
 use super::error::{internal, vulkan, Error, MemoryKind};
 use super::free_thread::{FreeThread, Posted};
 use super::freed_memory::{Parked, Parking};
 use super::fresh_pages::OwnPages;
-#[cfg(unix)]
 use super::handed_descriptor::Handed;
 use super::host_ram::RamChunk;
 use super::idle_sweep::Due;
@@ -1722,7 +1720,6 @@ pub(super) struct Block {
     /// and kept by each block that imports it on a later generation, so that every import takes
     /// a clone of it and an export of a carried buffer answers one. Closed with the last block
     /// that keeps it.
-    #[cfg(unix)]
     payload: Option<Payload>,
     /// How long its making took ([`BlockMaker::make`]): zero for an import. Read by the crate's
     /// tests alone.
@@ -1981,7 +1978,6 @@ pub(super) struct Placement {
     /// The imports of the caller's dma-bufs the placement lies in, with the source that made them
     /// (`dma_buf.rs`), which no block of the runtime's holds: kept until the placement goes, and
     /// freed, the source dropped, when their last holder goes.
-    #[cfg(unix)]
     dma_buf: Option<Arc<DmaBufPages>>,
     /// The device's import of a chunk of a guest RAM the placement lies in (`host_ram.rs`), which
     /// no block of the placement's holds: kept until the placement goes.
@@ -2034,7 +2030,6 @@ impl Placement {
             read_only_view: false,
             overflowed: false,
             fresh: false,
-            #[cfg(unix)]
             dma_buf: None,
             ram_chunk: None,
             in_import: None,
@@ -2053,7 +2048,6 @@ impl Placement {
         size: u64,
         mapped: Mapped,
     ) -> Placement {
-        #[cfg(unix)]
         let dma_buf = chunk.dma_buf_pages().cloned();
         Placement {
             type_index: chunk.type_index(),
@@ -2069,7 +2063,6 @@ impl Placement {
             read_only_view: false,
             overflowed: false,
             fresh: false,
-            #[cfg(unix)]
             dma_buf,
             ram_chunk: Some(chunk),
             in_import: None,
@@ -2103,7 +2096,6 @@ impl Placement {
             read_only_view: false,
             overflowed: false,
             fresh: false,
-            #[cfg(unix)]
             dma_buf: within.dma_buf.clone(),
             ram_chunk: within.ram_chunk.clone(),
             in_import: Some(InImport {
@@ -2119,7 +2111,6 @@ impl Placement {
     /// import, or no memory (`VK_NULL_HANDLE`) where they are several bound to a sparse buffer;
     /// their host address is `mapped`, the pages' pointer (the runtime never maps a dma-buf). No
     /// block of the runtime's, so freeing it returns nothing; it keeps the imports until it goes.
-    #[cfg(unix)]
     pub(super) fn dma_buf(
         pages: Arc<DmaBufPages>,
         bound: crate::dma_buf::BoundIn,
@@ -2197,14 +2188,7 @@ impl Placement {
     /// Whether the placement lies in imports of the caller's dma-bufs (`dma_buf.rs`), to which no
     /// image is bound (an image over them is bound to a dma-buf of its own pages).
     pub(super) fn over_dma_buf(&self) -> bool {
-        #[cfg(unix)]
-        {
-            self.dma_buf.is_some()
-        }
-        #[cfg(not(unix))]
-        {
-            false
-        }
+        self.dma_buf.is_some()
     }
 
     /// Whether the placement lies in the device's import of a chunk of a guest RAM
@@ -2250,7 +2234,6 @@ impl Placement {
     /// The imports of the caller's dma-bufs the placement lies in, with their source
     /// (`dma_buf.rs`): its own, or those of the guest RAM's chunk it lies in (`host_ram.rs`);
     /// `None` for any other placement.
-    #[cfg(unix)]
     pub(super) fn dma_buf_pages(&self) -> Option<&Arc<DmaBufPages>> {
         self.dma_buf.as_ref()
     }
@@ -2261,7 +2244,6 @@ impl Placement {
     /// go with their last holder.
     ///
     /// [`dma_buf_pages`]: Placement::dma_buf_pages
-    #[cfg(unix)]
     pub(super) fn hold_dma_buf_for_release(&mut self) {
         if let Some(pages) = self.dma_buf.as_mut().and_then(Arc::get_mut) {
             pages.hold_for_release();
@@ -2275,7 +2257,6 @@ impl Placement {
     /// the same byte. What a texture over the bytes asks the source for its own pages at.
     ///
     /// [`dma_buf_pages`]: Placement::dma_buf_pages
-    #[cfg(unix)]
     pub(super) fn dma_buf_address(&self, view: u64) -> u64 {
         match (&self.ram_chunk, self.mapped) {
             (Some(chunk), Some(mapped)) => (chunk.ram_address(self.offset))
@@ -2288,7 +2269,6 @@ impl Placement {
     /// where it may not have (`dma_buf.rs`'s `DmaBufPages::settle`): before that buffer is
     /// destroyed. Any other placement has nothing to wait for.
     pub(super) fn settle(&self) {
-        #[cfg(unix)]
         if let Some(pages) = &self.dma_buf {
             pages.settle();
         }
@@ -2314,7 +2294,6 @@ impl Placement {
             read_only_view: self.read_only_view,
             overflowed: self.overflowed,
             fresh: self.fresh,
-            #[cfg(unix)]
             dma_buf: self.dma_buf.clone(),
             ram_chunk: self.ram_chunk.clone(),
             in_import: self.in_import.clone(),
@@ -2399,12 +2378,10 @@ pub(super) struct Memory {
     /// The form (dedicated or not) and memory type each kind of dma-buf import (what it backs, and
     /// its class) last succeeded as on this device, which the next of its kind tries first
     /// ([`import_dma_buf`]).
-    #[cfg(unix)]
     dma_buf_imported_as:
         std::collections::HashMap<(std::mem::Discriminant<DmaBufFor>, MemoryClass), (bool, u32)>,
     /// Held through its attempts by each dma-buf import of a kind that no import has yet
     /// succeeded as on this device, so that such imports run one at a time ([`import_dma_buf`]).
-    #[cfg(unix)]
     dma_buf_first_imports: Arc<Mutex<()>>,
     /// A test's stand-in for a driver slow to import a dma-buf ([`import_dma_buf`]), called with
     /// the lock released where the driver's import runs.
@@ -2628,9 +2605,7 @@ impl Memory {
             heaps,
             binds_wait: binds_wait(driver),
             overflows: 0,
-            #[cfg(unix)]
             dma_buf_imported_as: std::collections::HashMap::new(),
-            #[cfg(unix)]
             dma_buf_first_imports: Arc::default(),
             zero_images: false,
             host_copy_pool: None,
@@ -3777,7 +3752,6 @@ impl Memory {
             read_only_view: payload.view.is_some(),
             overflowed: false,
             fresh: false,
-            #[cfg(unix)]
             dma_buf: None,
             ram_chunk: None,
             in_import: None,
@@ -4221,7 +4195,6 @@ impl Memory {
     /// (`VUID-vkBindImageMemory-memory-10926`) or in memory the caller made and keeps, whose
     /// handle types the runtime does not know.
     pub(super) fn bound_memory(&self, placement: &Placement) -> BoundMemory {
-        #[cfg(unix)]
         if placement.dma_buf.is_some() {
             return BoundMemory::External(DMA_BUF_HANDLE);
         }
@@ -4512,7 +4485,6 @@ impl BlockMaker {
             zeroed: false,
             pooled_pages: true,
             carried: false,
-            #[cfg(unix)]
             payload: None,
             #[cfg(test)]
             took: Duration::ZERO,
@@ -4676,7 +4648,6 @@ impl BlockMaker {
             zeroed,
             pooled_pages: false,
             carried: false,
-            #[cfg(unix)]
             payload: None,
             #[cfg(test)]
             took: began.elapsed(),
@@ -4766,7 +4737,6 @@ fn image_types(
 
 /// What memory imported from a dma-buf backs ([`import_dma_buf`]), which decides whether the
 /// import is a dedicated allocation (`VkMemoryDedicatedAllocateInfo`).
-#[cfg(unix)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum DmaBufFor {
     /// An image bound at offset 0, the import its requirements' size: dedicated to it.
@@ -4836,11 +4806,10 @@ pub(super) enum DmaBufFor {
 /// else, and once a failed import returns it is closed where the driver left it open. `fd`
 /// itself stays the caller's, open: a dma-buf of its own the caller closes once the import
 /// returns, and a shared file's descriptor stays with its `Arc` (`dma_buf.rs`'s `DmaBufFile`).
-#[cfg(unix)]
 pub(super) fn import_dma_buf(
     memory: &Mutex<Memory>,
     device: &ash::Device,
-    fd: std::os::fd::BorrowedFd<'_>,
+    fd: crate::sys::fd::BorrowedFd<'_>,
     size: u64,
     (allowed, class): (u32, MemoryClass),
     purpose: DmaBufFor,
@@ -5027,7 +4996,6 @@ pub(super) unsafe fn import_host(
         zeroed: false,
         pooled_pages: false,
         carried: false,
-        #[cfg(unix)]
         payload: None,
         #[cfg(test)]
         took: Duration::ZERO,
@@ -5070,7 +5038,6 @@ pub(super) fn import_own_pages(
         zeroed: false,
         pooled_pages: false,
         carried: false,
-        #[cfg(unix)]
         payload: None,
         #[cfg(test)]
         took: Duration::ZERO,
@@ -5136,7 +5103,6 @@ pub(super) fn place_carried(
                 zeroed: false,
                 pooled_pages: true,
                 carried: true,
-                #[cfg(unix)]
                 payload: None,
                 #[cfg(test)]
                 took: Duration::ZERO,
@@ -5182,13 +5148,11 @@ pub(super) fn place_carried(
 
 /// The descriptor of an exportable block's payload that a recovery carries buffers with
 /// ([`Block::payload`]).
-#[cfg(unix)]
-pub(super) type Payload = Arc<std::os::fd::OwnedFd>;
+pub(super) type Payload = Arc<crate::sys::fd::OwnedFd>;
 
 /// A block of exportable buffers of a lost generation, as its recovery carries buffers from it
 /// ([`carried_payload`], [`place_carried_export`]): its payload's descriptor, what it was
 /// allocated exportable as, and the size and memory type of its allocation.
-#[cfg(unix)]
 pub(super) struct CarriedFrom {
     pub(super) payload: Payload,
     pub(super) exported: Exported,
@@ -5199,7 +5163,6 @@ pub(super) struct CarriedFrom {
 impl Memory {
     /// The descriptor of `placement`'s block's payload, where the block keeps one
     /// ([`Block::payload`]): a carried exportable buffer's, which its exports answer clones of.
-    #[cfg(unix)]
     pub(super) fn payload(&self, placement: &Placement) -> Option<Payload> {
         let pool = self.pool_ref(placement.holds, placement.type_index);
         pool.payload(placement.block?)?.payload.clone()
@@ -5214,13 +5177,12 @@ impl Memory {
 /// block is exported once whatever number of buffers are carried from it. The export is made with
 /// `memory`'s lock released. `None` for a placement in no block of exportable buffers; refused with
 /// the driver's failure.
-#[cfg(unix)]
 pub(super) fn carried_payload(
     memory: &Mutex<Memory>,
     export: &ash::khr::external_memory_fd::Device,
     placement: &Placement,
 ) -> Result<Option<CarriedFrom>, vk::Result> {
-    use std::os::fd::{FromRawFd, OwnedFd};
+    use crate::sys::fd::{FromRawFd, OwnedFd};
     let Some(index) = placement.block else {
         return Ok(None);
     };
@@ -5280,7 +5242,6 @@ pub(super) fn carried_payload(
 /// placed in the block, and it goes once the buffers carried there do. The import is made with
 /// `memory`'s lock released. Refused with the driver's failure, and where the range was taken
 /// already (an invariant: each range of the lost block is one buffer's).
-#[cfg(unix)]
 pub(super) fn place_carried_export(
     memory: &Mutex<Memory>,
     device: &ash::Device,
@@ -5289,7 +5250,7 @@ pub(super) fn place_carried_export(
     (offset, size): (u64, u64),
     addressed: Option<&Counters>,
 ) -> Result<Placement, Error> {
-    use std::os::fd::AsFd;
+    use crate::sys::fd::AsFd;
     let pool = (holds, from.type_index);
     let carried_in = |memory: &Memory| {
         let pool = memory.pool_ref(pool.0, pool.1);

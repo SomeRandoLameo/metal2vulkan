@@ -27,14 +27,16 @@
 
 use crate::device::lock;
 use std::ops::Range;
-use std::os::fd::{AsRawFd, BorrowedFd, IntoRawFd, RawFd};
+#[cfg(unix)]
+use crate::sys::fd::AsRawFd;
+use crate::sys::fd::{BorrowedFd, IntoRawFd, RawFd};
 use std::sync::Mutex;
 
 /// How many numbers the range holds: the imports in flight at once that take one.
 const NUMBERS: RawFd = 64;
 
 /// The range ends below this number, whatever the process's descriptor limit.
-const CEILING: libc::rlim_t = 1 << 16;
+const CEILING: u64 = 1 << 16;
 
 /// The range's numbers that imports in flight hold.
 static IN_FLIGHT: Mutex<Vec<RawFd>> = Mutex::new(Vec::new());
@@ -42,6 +44,17 @@ static IN_FLIGHT: Mutex<Vec<RawFd>> = Mutex::new(Vec::new());
 /// The range of numbers kept for imports, as the process's descriptor limit stands now
 /// ([`range_below`]).
 fn range() -> Option<Range<RawFd>> {
+    #[cfg(not(unix))]
+    {
+        None
+    }
+    #[cfg(unix)]
+    range_unix()
+}
+
+/// [`range`] on a host with descriptors.
+#[cfg(unix)]
+fn range_unix() -> Option<Range<RawFd>> {
     let mut limit = libc::rlimit {
         rlim_cur: 0,
         rlim_max: 0,
@@ -50,28 +63,41 @@ fn range() -> Option<Range<RawFd>> {
     if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) } != 0 {
         return None;
     }
-    range_below(limit.rlim_cur)
+    range_below(u64::from(limit.rlim_cur))
 }
 
 /// The range of numbers kept for imports under a descriptor limit of `limit`: the [`NUMBERS`]
 /// below it, or below [`CEILING`] where it is higher. `None` where the limit is under four times
 /// [`NUMBERS`], too low to keep them from the process's other descriptors.
-pub(super) fn range_below(limit: libc::rlim_t) -> Option<Range<RawFd>> {
+pub(super) fn range_below(limit: u64) -> Option<Range<RawFd>> {
     let top = RawFd::try_from(limit.min(CEILING)).ok()?;
     (top >= 4 * NUMBERS).then(|| top - NUMBERS..top)
 }
 
 /// Whether descriptor `number` is open.
 fn open(number: RawFd) -> bool {
-    // SAFETY: `F_GETFD` reads the descriptor's flags and changes nothing.
-    unsafe { libc::fcntl(number, libc::F_GETFD) >= 0 }
+    #[cfg(unix)]
+    {
+        // SAFETY: `F_GETFD` reads the descriptor's flags and changes nothing.
+        unsafe { libc::fcntl(number, libc::F_GETFD) >= 0 }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = number;
+        false
+    }
 }
 
 /// Close descriptor `number`, ignoring whether it was open: a number of this module's own, or one
 /// no descriptor holds.
 fn close(number: RawFd) {
+    #[cfg(unix)]
     // SAFETY: the number is this module's own descriptor, or no descriptor at all (`EBADF`).
-    unsafe { libc::close(number) };
+    unsafe {
+        libc::close(number)
+    };
+    #[cfg(not(unix))]
+    let _ = number;
 }
 
 /// A clone of a dma-buf's descriptor, handed to one import (`vkAllocateMemory` with
@@ -95,8 +121,9 @@ impl Handed {
     /// which would close what the process holds there.
     pub(super) fn within(
         fd: BorrowedFd<'_>,
-        range: Option<Range<RawFd>>,
+        #[cfg_attr(not(unix), allow(unused_variables))] range: Option<Range<RawFd>>,
     ) -> std::io::Result<Handed> {
+        #[cfg(unix)]
         if let Some(range) = range {
             let mut in_flight = lock(&IN_FLIGHT);
             for number in range {

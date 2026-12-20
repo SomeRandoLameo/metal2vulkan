@@ -14,7 +14,6 @@ use super::buffer::{
     usage, Buffer, BufferParts, HostCell, HostImport, HostPages, Lying, Modes, Naming, Owner,
     ReadApart, Replaces,
 };
-#[cfg(unix)]
 use super::buffer::{ImportPages, Pages};
 use super::copied::NotCopied;
 use super::device::lock;
@@ -30,7 +29,6 @@ use super::host_memory::{
     ImportRequest, ImportWindow, Importer, KeepAlive, PointerImport, Release, Source,
 };
 use super::host_ram::{RamOnDevice, Routed};
-#[cfg(unix)]
 use super::host_residency::Again;
 use super::memory::{BoundMemory, ImportFailure, Mapped, MemoryClass, Placement};
 use super::read_only_view::ReadOnlyView;
@@ -639,10 +637,7 @@ impl Device {
             padding_unobserved,
         } = made;
         if let Some(export) = export {
-            #[cfg(unix)]
             return self.exportable_buffer(call, length, options, (place, aligned), export);
-            #[cfg(not(unix))]
-            return Err(Error::NotImplemented(export.gap()));
         }
         let placed = (place, aligned);
         let (buffer, class) =
@@ -1048,12 +1043,9 @@ impl Device {
                     match unsafe { self.import_by_pointer(importer, pointer, length, host, class) }
                     {
                         Ok(Ok((buffer, memory))) => {
-                            #[cfg(unix)]
                             let again = (!of_heap && !drops_writes)
                                 .then(|| Again::pointer(self, pointer, (length, window, class)))
                                 .flatten();
-                            #[cfg(not(unix))]
-                            let again = None;
                             Ok((buffer, memory, again))
                         }
                         // A heap's import is dedicated to nothing, as textures placed in the
@@ -1155,7 +1147,6 @@ impl Device {
             of_heap,
             drops_writes,
             mirror: None,
-            #[cfg(unix)]
             again,
             naming,
         });
@@ -1939,7 +1930,6 @@ impl Device {
         let shared = self.shared();
         let raw_device = shared.vk();
         let pages = import.pages(ReadApart::Inside);
-        #[cfg(unix)]
         if matches!(pages, ImportPages::StandIn(_)) {
             return None;
         }
@@ -2038,7 +2028,6 @@ impl Device {
     /// the first was, over an import of the pages mapped at the pointer, the kept import's under
     /// `HostMemory::new`'s contract. Refused as the first import may be, typed as the import
     /// answers (out of memory among them), or with the device lost.
-    #[cfg(unix)]
     pub(super) fn import_pointer_again(
         &self,
         pointer: NonNull<u8>,
@@ -2066,26 +2055,6 @@ impl Device {
             buffer.base,
             buffer.size - buffer.base,
         ))
-    }
-
-    /// No dma-buf is imported on this system: there is no source to call.
-    ///
-    /// # Safety
-    ///
-    /// None: it does nothing.
-    #[cfg(not(unix))]
-    unsafe fn import_from_source(
-        &self,
-        _call: &'static str,
-        _importer: &Importer,
-        _pointer: NonNull<u8>,
-        _length: u64,
-        _window: &ImportWindow,
-        source: Source,
-        _class: MemoryClass,
-        _keep: bool,
-    ) -> Result<(HostBuffer, Placement, Option<std::convert::Infallible>), Error> {
-        match source {}
     }
 
     /// A copy of the `length` bytes at `pointer` for a rebind's new pages (`copied.rs`), laid out
@@ -2494,7 +2463,6 @@ impl Device {
             of_heap,
             drops_writes: read_only,
             mirror: None,
-            #[cfg(unix)]
             again: None,
             naming,
         });

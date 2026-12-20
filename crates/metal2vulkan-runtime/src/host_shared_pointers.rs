@@ -90,7 +90,15 @@ struct SharedPages {
 }
 
 impl SharedPages {
+    /// `length` bytes of them; `None` where they cannot be made: always, on a host with no
+    /// `mmap`.
+    #[cfg(not(unix))]
+    fn new(_length: u64) -> Option<SharedPages> {
+        None
+    }
+
     /// `length` bytes of them; `None` where they cannot be made.
+    #[cfg(unix)]
     fn new(length: u64) -> Option<SharedPages> {
         let length = usize::try_from(length).ok()?;
         let (flags, fd) = SharedPages::backing(length)?;
@@ -102,7 +110,7 @@ impl SharedPages {
                 length,
                 libc::PROT_READ | libc::PROT_WRITE,
                 flags,
-                fd.as_ref().map_or(-1, std::os::fd::AsRawFd::as_raw_fd),
+                fd.as_ref().map_or(-1, crate::sys::fd::AsRawFd::as_raw_fd),
                 0,
             )
         };
@@ -119,8 +127,8 @@ impl SharedPages {
 
     /// The mapping's flags and file: a `memfd` of `length` bytes on Linux.
     #[cfg(target_os = "linux")]
-    fn backing(length: usize) -> Option<(libc::c_int, Option<std::os::fd::OwnedFd>)> {
-        use std::os::fd::FromRawFd;
+    fn backing(length: usize) -> Option<(libc::c_int, Option<crate::sys::fd::OwnedFd>)> {
+        use crate::sys::fd::FromRawFd;
         // SAFETY: a name and flags the call takes.
         let fd = unsafe {
             libc::memfd_create(c"metal2vulkan-shared-pointer".as_ptr(), libc::MFD_CLOEXEC)
@@ -129,16 +137,16 @@ impl SharedPages {
             return None;
         }
         // SAFETY: `fd` was just made and is owned here alone.
-        let fd = unsafe { std::os::fd::OwnedFd::from_raw_fd(fd) };
+        let fd = unsafe { crate::sys::fd::OwnedFd::from_raw_fd(fd) };
         // SAFETY: a live descriptor of a `memfd` this call made.
         let sized =
-            unsafe { libc::ftruncate(std::os::fd::AsRawFd::as_raw_fd(&fd), length as libc::off_t) };
+            unsafe { libc::ftruncate(crate::sys::fd::AsRawFd::as_raw_fd(&fd), length as libc::off_t) };
         (sized == 0).then_some((libc::MAP_SHARED, Some(fd)))
     }
 
     /// The mapping's flags: anonymous shared memory off Linux.
-    #[cfg(not(target_os = "linux"))]
-    fn backing(_length: usize) -> Option<(libc::c_int, Option<std::os::fd::OwnedFd>)> {
+    #[cfg(all(unix, not(target_os = "linux")))]
+    fn backing(_length: usize) -> Option<(libc::c_int, Option<crate::sys::fd::OwnedFd>)> {
         Some((libc::MAP_SHARED | libc::MAP_ANON, None))
     }
 }
@@ -146,6 +154,9 @@ impl SharedPages {
 impl Drop for SharedPages {
     fn drop(&mut self) {
         // SAFETY: this object's own mapping, which nothing imports any more.
-        unsafe { libc::munmap(self.at.as_ptr().cast(), self.length) };
+        #[cfg(unix)]
+        unsafe {
+            libc::munmap(self.at.as_ptr().cast(), self.length)
+        };
     }
 }

@@ -120,7 +120,6 @@
 
 use super::device::lock;
 use super::dirty_pages::{hook, DirtyHook, DirtyPages, DirtySource};
-#[cfg(unix)]
 use super::dma_buf::DmaBufSource;
 use super::error::{vulkan, Error};
 use super::exit_guard;
@@ -224,12 +223,8 @@ unsafe impl Sync for ImportRequest {}
 
 /// What a [`HostMemory`] may carry besides its pointer: a [`DmaBufSource`] where the system has
 /// file descriptors, nothing elsewhere.
-#[cfg(unix)]
 pub(super) type Source = DmaBufSource;
 
-/// What a [`HostMemory`] may carry besides its pointer: nothing on this system.
-#[cfg(not(unix))]
-pub(super) type Source = std::convert::Infallible;
 
 // SAFETY: a `HostMemory` is an address and the caller's guarantee for it (`HostMemory::new`),
 // and a source that is `Send`; the runtime touches the bytes only as a buffer of them, under that
@@ -373,7 +368,6 @@ impl HostMemory {
     /// is asked for, in order (then padding, [`DmaBufRequest`](crate::DmaBufRequest)), the same
     /// pieces of the same files for every request over the same pages, so that the GPU's bytes,
     /// the buffer's and its textures', are the CPU's.
-    #[cfg(unix)]
     pub unsafe fn with_dma_buf(pointer: NonNull<u8>, source: DmaBufSource) -> HostMemory {
         HostMemory {
             pointer,
@@ -513,7 +507,6 @@ impl HostMemory {
     /// imports and whose pages a driver may also take by their pointer (an allocation of the
     /// device's own, exported and mapped). Without a source the device can use, the import is
     /// refused as the pointer's would be (`Unsupported`, `HostMemory`).
-    #[cfg(unix)]
     pub(crate) fn dma_buf_only(self) -> HostMemory {
         HostMemory {
             dma_buf_only: true,
@@ -721,17 +714,8 @@ pub(super) fn binds_in(
 }
 
 /// The host's page size, where the runtime knows how to ask for it.
-#[cfg(unix)]
 pub(super) fn host_page() -> Option<u64> {
-    // SAFETY: `sysconf` reads a system constant.
-    let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
-    u64::try_from(page).ok().filter(|&page| page > 0)
-}
-
-/// The host's page size, where the runtime knows how to ask for it: not on this system.
-#[cfg(not(unix))]
-pub(super) fn host_page() -> Option<u64> {
-    None
+    crate::sys::host_page()
 }
 
 /// The refusal of host memory this device cannot import exactly.
@@ -1051,7 +1035,7 @@ const PROCMAP_QUERY_VMA_SHARED: u64 = 0x08;
 /// it, `ENOTTY` before Linux 6.11), or `None` for an answer that does not cover `address`.
 #[cfg(target_os = "linux")]
 fn mapping_at(maps: &std::fs::File, address: u64) -> Result<ProcmapQuery, Option<i32>> {
-    use std::os::fd::AsRawFd;
+    use crate::sys::fd::AsRawFd;
     let mut query = ProcmapQuery {
         size: std::mem::size_of::<ProcmapQuery>() as u64,
         query_addr: address,
@@ -1315,13 +1299,12 @@ impl Importer {
     /// # Safety
     ///
     /// `device` is the importer's device.
-    #[cfg(unix)]
     pub(super) unsafe fn dma_buf_types(
         &self,
         device: &ash::Device,
-        fd: std::os::fd::BorrowedFd<'_>,
+        fd: crate::sys::fd::BorrowedFd<'_>,
     ) -> Result<u32, vk::Result> {
-        use std::os::fd::AsRawFd;
+        use crate::sys::fd::AsRawFd;
         let functions = self
             .dma_buf
             .as_ref()
@@ -1348,13 +1331,12 @@ impl Importer {
     ///
     /// `device` is the importer's device, and `memory` a live allocation of it made with
     /// `VkExportMemoryAllocateInfo` naming dma-bufs.
-    #[cfg(unix)]
     pub(super) unsafe fn exported_dma_buf(
         &self,
         device: &ash::Device,
         memory: vk::DeviceMemory,
-    ) -> Result<std::os::fd::OwnedFd, vk::Result> {
-        use std::os::fd::FromRawFd;
+    ) -> Result<crate::sys::fd::OwnedFd, vk::Result> {
+        use crate::sys::fd::FromRawFd;
         let functions = self
             .dma_buf
             .as_ref()
@@ -1367,7 +1349,7 @@ impl Importer {
         let result = unsafe { (functions.get_memory_fd_khr)(device.handle(), &info, &mut fd) };
         result.result()?;
         // SAFETY: a new descriptor Vulkan handed over, which the caller owns from here on.
-        Ok(unsafe { std::os::fd::OwnedFd::from_raw_fd(fd) })
+        Ok(unsafe { crate::sys::fd::OwnedFd::from_raw_fd(fd) })
     }
 }
 

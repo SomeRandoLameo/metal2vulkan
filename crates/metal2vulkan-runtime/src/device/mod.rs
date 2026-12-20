@@ -434,22 +434,18 @@ pub(super) struct DeviceShared {
     /// How it exports an exportable buffer's memory as an opaque file descriptor; `None` where
     /// it enables no `VK_KHR_external_memory_fd` or exports no buffer's memory so
     /// (`exported_memory.rs`).
-    #[cfg(unix)]
     pub(super) opaque_fd: Option<crate::exported_memory::FdExport>,
     /// How it exports a dma-buf-exportable buffer's memory as a dma-buf; `None` where it enables
     /// not the dma-buf route's extensions and `VK_EXT_queue_family_foreign`, or exports no
     /// buffer's memory so (`exported_memory.rs`).
-    #[cfg(unix)]
     pub(super) dma_buf_export: Option<crate::exported_memory::FdExport>,
     /// How it exports an exportable shared event's timeline semaphore as an opaque file
     /// descriptor; `None` where it enables no `VK_KHR_external_semaphore_fd` or exports no
     /// timeline semaphore so (`exported_semaphore.rs`).
-    #[cfg(unix)]
     pub(super) opaque_fd_semaphores: Option<crate::exported_semaphore::OpaqueFdSemaphores>,
     /// How it exports a binary semaphore as a sync file, with the semaphores it keeps idle for its
     /// command buffers' sync files; `None` where it enables no `VK_KHR_external_semaphore_fd` or
     /// exports no binary semaphore so (`exported_semaphore.rs`, `command_buffer/sync_file.rs`).
-    #[cfg(unix)]
     pub(super) sync_fd_semaphores: Option<crate::exported_semaphore::SyncFdSemaphores>,
     /// Whether the device imports a pointer to shared memory, once asked
     /// (`Device::imports_shared_host_pointers`).
@@ -694,11 +690,9 @@ pub(super) struct DeviceShared {
     pub(crate) carry: carry::Carry,
     /// The imports of the caller's dma-bufs it releases while idle, and the thread that releases
     /// them (`host_residency.rs`).
-    #[cfg(unix)]
     pub(super) residency: super::host_residency::Sweeper,
     /// Its one import of each dma-buf a caller's source shares among the chunks of several
     /// buffers and heaps, by the file's identity (`dma_buf.rs`'s `DmaBufFiles`).
-    #[cfg(unix)]
     pub(super) dma_buf_files: super::dma_buf::DmaBufFiles,
     /// What lets go of its kept empty memory blocks and parked objects once their time passed,
     /// whether or not the program makes anything more, and its thread (`idle_sweep.rs`).
@@ -1218,7 +1212,6 @@ impl Drop for DeviceShared {
         // this teardown runs on its thread.
         self.reaper.stop();
         // What the residency thread releases holds the device: none is left.
-        #[cfg(unix)]
         self.residency.stop();
         // The idle sweep holds nothing of the device: it ends before the parked objects and the
         // memory go below (`idle_sweep.rs`).
@@ -1272,7 +1265,6 @@ impl Drop for DeviceShared {
             self.fences.release(self.vk());
             // Nor a sync file's semaphore: each command buffer gave its own back as it finished,
             // or with its state (`command_buffer/sync_file.rs`).
-            #[cfg(unix)]
             if let Some(sync_fd) = &self.sync_fd_semaphores {
                 sync_fd.release(self.vk());
             }
@@ -2205,18 +2197,9 @@ impl Device {
             creation_feedback,
             dma_buf,
             dma_buf_images,
-            #[cfg(unix)]
             memory_fd,
-            #[cfg(not(unix))]
-                memory_fd: _,
-            #[cfg(unix)]
             foreign_family,
-            #[cfg(not(unix))]
-                foreign_family: _,
-            #[cfg(unix)]
             semaphore_fd,
-            #[cfg(not(unix))]
-                semaphore_fd: _,
             sparse_features,
             memory_reads,
             owned,
@@ -2690,7 +2673,6 @@ impl Device {
         // How the device exports a buffer's memory as an opaque file descriptor, and as a dma-buf,
         // where it enables the extensions each needs and exports a buffer's memory so
         // (`exported_memory.rs`).
-        #[cfg(unix)]
         let (opaque_fd, dma_buf_export) = {
             // SAFETY: as above; the loader serves `vkGetDeviceProcAddr` once the word is put
             // back, and the device enables the extension.
@@ -2799,7 +2781,6 @@ impl Device {
         // enables `VK_KHR_external_semaphore_fd` and exports one so (`exported_semaphore.rs`).
         // And a binary semaphore as a sync file, for its command buffers' completions
         // (`command_buffer/sync_file.rs`).
-        #[cfg(unix)]
         let (opaque_fd_semaphores, sync_fd_semaphores) = {
             // SAFETY: as above; the loader serves `vkGetDeviceProcAddr` once the word is put
             // back, and the device enables the extension.
@@ -3131,13 +3112,9 @@ impl Device {
                 assume_submissions_merge,
             )),
             host_import,
-            #[cfg(unix)]
             opaque_fd,
-            #[cfg(unix)]
             dma_buf_export,
-            #[cfg(unix)]
             opaque_fd_semaphores,
-            #[cfg(unix)]
             sync_fd_semaphores,
             shared_pointer_imports: OnceLock::new(),
             extended_dynamic_state,
@@ -3230,9 +3207,7 @@ impl Device {
             owners: Default::default(),
             live_buffers: Default::default(),
             carry: Default::default(),
-            #[cfg(unix)]
             residency: Default::default(),
-            #[cfg(unix)]
             dma_buf_files: Default::default(),
             idle_sweep,
             timing,

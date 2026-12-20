@@ -56,7 +56,6 @@ pub(super) mod revocation;
 mod stall;
 mod storage_form;
 mod submit;
-#[cfg(unix)]
 mod sync_file;
 
 pub(super) use completion::Completion;
@@ -1167,7 +1166,6 @@ pub(super) struct State {
     /// numbered below is open. 0 before, which waits for none.
     trail_mark: u64,
     /// Its completion as a sync file, where the program asked for one (`sync_file.rs`).
-    #[cfg(unix)]
     sync_file: Option<sync_file::SyncFile>,
 }
 
@@ -2538,7 +2536,6 @@ impl Drop for CommandBufferShared {
     fn drop(&mut self) {
         // A sync file's semaphore its completion did not take: one never committed, or whose
         // work never ended (`sync_file.rs`).
-        #[cfg(unix)]
         {
             let taken = lock(&self.state).take_sync_file();
             self.release_sync_file(taken);
@@ -2731,7 +2728,6 @@ impl CommandBuffer {
                 replaying_predication: None,
                 predicated: false,
                 trail_mark: 0,
-                #[cfg(unix)]
                 sync_file: None,
             }),
             slot: Mutex::new(Some(slot)),
@@ -4333,7 +4329,6 @@ impl CommandBuffer {
             state.status = CommandBufferStatus::Committed;
             // Its completion's sync file, where one was asked for, is signaled after everything
             // its batches hold, past every refusal of the commit (`sync_file.rs`).
-            #[cfg(unix)]
             state.place_sync_file();
             // No run of passes goes on past the commit: each lets go of its scratch and kept
             // image, its merge recorded at its batch's submission (`pass_runs.rs`).
@@ -6431,7 +6426,6 @@ impl CommandBufferShared {
         // its completed handlers run: dropped without the state's lock (`detach.rs`).
         let submitted_holds;
         // Its sync file's semaphore, given back once its work ended (`sync_file.rs`).
-        #[cfg(unix)]
         let sync_file;
         // No rebind encodes it again from here: a group that was never submitted runs nothing.
         self.device.shared().rebinds.no_replays(self);
@@ -6631,7 +6625,6 @@ impl CommandBufferShared {
                 }
             }
             state.unplaced();
-            #[cfg(unix)]
             {
                 sync_file = state.take_sync_file();
             }
@@ -6640,7 +6633,6 @@ impl CommandBufferShared {
         // The holds taken above go here, with no lock of the command buffer's held, before any
         // handler of its runs: a detach from one of them detaches (`detach.rs`).
         drop(submitted_holds);
-        #[cfg(unix)]
         self.release_sync_file(sync_file);
         self.wake_parked(parked);
         let buffer = CommandBuffer(Arc::clone(self));

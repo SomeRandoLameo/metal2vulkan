@@ -176,14 +176,22 @@ const FD_SHARE: u64 = 4;
 pub(super) fn kept_fds_limit() -> u64 {
     static LIMIT: OnceLock<u64> = OnceLock::new();
     *LIMIT.get_or_init(|| {
-        let mut limit = libc::rlimit {
-            rlim_cur: 0,
-            rlim_max: 0,
-        };
-        // SAFETY: `limit` is a valid `rlimit` to write.
-        match unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) } {
-            0 => limit.rlim_cur / FD_SHARE,
-            _ => 0,
+        #[cfg(unix)]
+        {
+            let mut limit = libc::rlimit {
+                rlim_cur: 0,
+                rlim_max: 0,
+            };
+            // SAFETY: `limit` is a valid `rlimit` to write.
+            match unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) } {
+                0 => u64::from(limit.rlim_cur) / FD_SHARE,
+                _ => 0,
+            }
+        }
+        // A host with no descriptors keeps no dma-buf.
+        #[cfg(not(unix))]
+        {
+            0
         }
     })
 }

@@ -121,7 +121,7 @@ use super::{Buffer, Device};
 use crate::address::AddressPlacement;
 use crate::release;
 use ash::vk;
-use std::os::fd::{FromRawFd, OwnedFd};
+use crate::sys::fd::{FromRawFd, OwnedFd};
 
 use super::buffer_descriptor::MemoryExport;
 
@@ -546,7 +546,7 @@ impl Device {
         // A dma-buf's import takes the memory types its query answers (`vkGetMemoryFdPropertiesKHR`),
         // which the block's own must be among.
         if export == MemoryExport::DmaBuf {
-            use std::os::fd::AsFd;
+            use crate::sys::fd::AsFd;
             let Ok(importer) = shared.host_import.as_ref() else {
                 return Err(Left::Failed);
             };

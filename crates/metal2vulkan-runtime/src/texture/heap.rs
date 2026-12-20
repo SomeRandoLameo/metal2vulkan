@@ -3286,7 +3286,6 @@ impl Device {
     /// alignment binds no offset of the heap's: the import is the image's own, bound at its start,
     /// its plane at the texels' offset in their first page, which the driver takes or refuses as
     /// the texture is made (RADV: a multiple of 256 bytes), the shadow taken where it refuses.
-    #[cfg(unix)]
     fn dma_buf_heap_plan(
         &self,
         linear: ImagePlan,
@@ -3312,27 +3311,12 @@ impl Device {
         })
     }
 
-    /// No pages are imported as dma-bufs on this system: never reached, as no heap's pages are
-    /// such.
-    #[cfg(not(unix))]
-    fn dma_buf_heap_plan(
-        &self,
-        _linear: ImagePlan,
-        _p: &HeapPlan,
-        _facts: &crate::image_plan::ImageFacts<'_>,
-    ) -> Result<Result<HeapImage, String>, Error> {
-        Err(internal(
-            "a heap texture over dma-buf pages on a system of none",
-        ))
-    }
-
     /// The image of a texture of plan `p` whose route is a `DRM_FORMAT_MOD_LINEAR` image over
     /// dma-buf pages ([`dma_buf_heap_plan`](Self::dma_buf_heap_plan)), at `offset` of the heap
     /// whose buffer is `bytes`: made in the driver's layout and bound to a dedicated import of
     /// the dma-buf the pages' source makes of its own pages ([`Device::dma_buf_image`]), with no
     /// lock of the runtime's held. Where none is made, `p` takes the shadow of the heap's bytes
     /// instead ([`dma_buf_heap_shadow`](Self::dma_buf_heap_shadow)), and nothing is answered.
-    #[cfg(unix)]
     fn made_dma_buf_heap_image(
         &self,
         bytes: &Buffer,
@@ -3369,7 +3353,6 @@ impl Device {
     /// than the texture's `size` bytes, over the one dma-buf the pages' source makes of its own
     /// pages ([`Device::dma_buf_image`]): `pages` are the heap's imports, their memory type and
     /// the host address of the texture's first byte. Why not, where none is made.
-    #[cfg(unix)]
     fn dma_buf_heap_image(
         &self,
         plan: &ImagePlan,
@@ -3394,19 +3377,6 @@ impl Device {
             slice_pitch: natural.slice_pitch,
         };
         self.dma_buf_image(plan, facts, &texels)
-    }
-
-    /// No pages are imported as dma-bufs on this system: never reached.
-    #[cfg(not(unix))]
-    fn made_dma_buf_heap_image(
-        &self,
-        _bytes: &Buffer,
-        _p: &mut HeapPlan,
-        _offset: u64,
-    ) -> Result<Option<std::convert::Infallible>, Error> {
-        Err(internal(
-            "a heap texture over dma-buf pages on a system of none",
-        ))
     }
 
     /// The image of a texture of plan `p` in a heap over host pages that is a shadow of the heap's
@@ -3982,7 +3952,6 @@ impl Device {
     /// pages' source makes of its own pages ([`Device::dma_buf_image`]). With no lock of the
     /// runtime's held, as the source is called once for each. Refused
     /// (`NotImplemented(RebindTextures)`) where the device makes no such image of one.
-    #[cfg(unix)]
     pub(super) fn dma_buf_heap_images_again(
         &self,
         heap: &Heap,
@@ -4123,7 +4092,6 @@ impl Device {
                 (Some(stand_in), _) => {
                     self.detached_heap_image(&binding, p.image, owner, Arc::clone(stand_in))
                 }
-                #[cfg(unix)]
                 (None, Some(made)) => {
                     let pages = binding.pages.as_ref().ok_or_else(|| {
                         internal("a heap texture over dma-buf pages the heap does not lie in")

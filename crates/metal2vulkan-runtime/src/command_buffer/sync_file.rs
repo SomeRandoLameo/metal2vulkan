@@ -46,7 +46,7 @@ use crate::managed_copy::AtCompletion;
 use crate::release;
 use crate::values::CommandBufferStatus;
 use ash::vk;
-use std::os::fd::OwnedFd;
+use crate::sys::fd::OwnedFd;
 use std::sync::atomic::Ordering;
 
 /// A command buffer's completion sync file ([`State::sync_file`]).
