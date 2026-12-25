@@ -26,10 +26,10 @@
 //! then.
 
 use crate::device::lock;
-use std::ops::Range;
 #[cfg(unix)]
 use crate::sys::fd::AsRawFd;
 use crate::sys::fd::{BorrowedFd, IntoRawFd, RawFd};
+use std::ops::Range;
 use std::sync::Mutex;
 
 /// How many numbers the range holds: the imports in flight at once that take one.

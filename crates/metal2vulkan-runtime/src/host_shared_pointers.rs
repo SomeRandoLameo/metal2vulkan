@@ -139,8 +139,12 @@ impl SharedPages {
         // SAFETY: `fd` was just made and is owned here alone.
         let fd = unsafe { crate::sys::fd::OwnedFd::from_raw_fd(fd) };
         // SAFETY: a live descriptor of a `memfd` this call made.
-        let sized =
-            unsafe { libc::ftruncate(crate::sys::fd::AsRawFd::as_raw_fd(&fd), length as libc::off_t) };
+        let sized = unsafe {
+            libc::ftruncate(
+                crate::sys::fd::AsRawFd::as_raw_fd(&fd),
+                length as libc::off_t,
+            )
+        };
         (sized == 0).then_some((libc::MAP_SHARED, Some(fd)))
     }
 

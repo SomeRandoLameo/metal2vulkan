@@ -120,8 +120,8 @@ use super::values::ResourceOptions;
 use super::{Buffer, Device};
 use crate::address::AddressPlacement;
 use crate::release;
-use ash::vk;
 use crate::sys::fd::{FromRawFd, OwnedFd};
+use ash::vk;
 
 use super::buffer_descriptor::MemoryExport;
 

@@ -225,7 +225,6 @@ unsafe impl Sync for ImportRequest {}
 /// file descriptors, nothing elsewhere.
 pub(super) type Source = DmaBufSource;
 
-
 // SAFETY: a `HostMemory` is an address and the caller's guarantee for it (`HostMemory::new`),
 // and a source that is `Send`; the runtime touches the bytes only as a buffer of them, under that
 // guarantee.

@@ -41,8 +41,8 @@ use super::error::{invalid, vulkan, Error, Problem, RuntimeGap};
 use super::event::EventRef;
 use super::exit_guard::{self, Call};
 use super::{release, Device, SharedEvent};
-use ash::vk;
 use crate::sys::fd::{FromRawFd, OwnedFd};
+use ash::vk;
 use std::sync::Mutex;
 
 /// The handle type the events export their semaphore as.

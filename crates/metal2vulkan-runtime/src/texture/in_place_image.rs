@@ -1534,7 +1534,6 @@ impl Device {
         }
         Ok(())
     }
-
 }
 
 /// The image a watch notes, while it lives.

@@ -44,9 +44,9 @@ use crate::error::{internal, invalid, DeadlockCause, Error, Problem, RuntimeGap,
 use crate::exit_guard;
 use crate::managed_copy::AtCompletion;
 use crate::release;
+use crate::sys::fd::OwnedFd;
 use crate::values::CommandBufferStatus;
 use ash::vk;
-use crate::sys::fd::OwnedFd;
 use std::sync::atomic::Ordering;
 
 /// A command buffer's completion sync file ([`State::sync_file`]).
